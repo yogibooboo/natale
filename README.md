@@ -9,6 +9,7 @@ Progetto completo per controllare le luci natalizie tramite interfaccia web usan
 - 💡 **Controllo PWM della luminosità** (0-100%)
 - ⚡ **Effetto lampeggio regolabile** (0.2 - 5.0 Hz)
 - 💾 **Memorizzazione permanente** delle impostazioni (sopravvive ai riavvii)
+- ⏰ **Sincronizzazione orologio via NTP** per data/ora corretta
 - 📱 **Layout compatto** per uso mobile
 - 🔄 **Aggiornamento stato in tempo reale**
 - 🚀 **Facile da configurare e usare**
@@ -91,7 +92,9 @@ Esempio risposta `/status`:
   "state": "on",
   "brightness": 200,
   "blink": true,
-  "blinkFreq": 2.5
+  "blinkFreq": 2.5,
+  "time": "14:30",
+  "datetime": "08/12/2025 14:30:45"
 }
 ```
 

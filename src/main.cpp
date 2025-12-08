@@ -2,6 +2,7 @@
 #include <WiFi.h>
 #include <ESPAsyncWebServer.h>
 #include <Preferences.h>
+#include <time.h>
 
 // Configurazione WiFi - MODIFICA CON I TUOI DATI
 const char* ssid = "TUO_SSID";
@@ -9,6 +10,11 @@ const char* password = "TUA_PASSWORD";
 
 // Pin per controllare le luci (modifica secondo il tuo setup)
 const int LIGHT_PIN = 2;
+
+// Configurazione NTP
+const char* ntpServer = "pool.ntp.org";
+const long gmtOffset_sec = 3600;      // Fuso orario Italia (UTC+1)
+const int daylightOffset_sec = 3600;  // Ora legale (+1 ora)
 
 // Configurazione PWM
 const int PWM_FREQ = 5000;      // Frequenza PWM 5 KHz
@@ -164,6 +170,7 @@ const char index_html[] PROGMEM = R"rawliteral(
 <body>
     <div class="container">
         <h1><span>🎄</span> Luci Natalizie <span id="lightEmoji">💡</span></h1>
+        <div class="status" style="font-size: 1em; padding: 5px;">⏰ <span id="currentTime">--:--</span></div>
         <div class="status" id="status">Caricamento...</div>
 
         <div class="button-row">
@@ -199,6 +206,12 @@ const char index_html[] PROGMEM = R"rawliteral(
                     const blinkFreqContainer = document.getElementById('blinkFreqContainer');
                     const blinkFreqSlider = document.getElementById('blinkFreqSlider');
                     const blinkFreqValue = document.getElementById('blinkFreqValue');
+                    const currentTime = document.getElementById('currentTime');
+
+                    // Aggiorna ora
+                    if (data.time !== undefined) {
+                        currentTime.textContent = data.time;
+                    }
 
                     if (data.state === 'on') {
                         statusDiv.textContent = '✨ Luci ACCESE';
@@ -278,6 +291,28 @@ const char index_html[] PROGMEM = R"rawliteral(
 </body>
 </html>
 )rawliteral";
+
+// Funzione per ottenere l'ora corrente formattata
+String getFormattedTime() {
+    struct tm timeinfo;
+    if (!getLocalTime(&timeinfo)) {
+        return "Non sincronizzato";
+    }
+    char buffer[30];
+    strftime(buffer, sizeof(buffer), "%d/%m/%Y %H:%M:%S", &timeinfo);
+    return String(buffer);
+}
+
+// Funzione per ottenere solo l'ora
+String getTimeOnly() {
+    struct tm timeinfo;
+    if (!getLocalTime(&timeinfo)) {
+        return "--:--";
+    }
+    char buffer[10];
+    strftime(buffer, sizeof(buffer), "%H:%M", &timeinfo);
+    return String(buffer);
+}
 
 // Funzione per salvare le impostazioni
 void saveSettings() {
@@ -363,6 +398,28 @@ void setup() {
         Serial.println("WiFi connesso!");
         Serial.print("Indirizzo IP: ");
         Serial.println(WiFi.localIP());
+
+        // Sincronizza orologio via NTP
+        Serial.println("Sincronizzazione orologio NTP...");
+        configTime(gmtOffset_sec, daylightOffset_sec, ntpServer);
+
+        // Attendi sincronizzazione (max 5 secondi)
+        int syncAttempts = 0;
+        struct tm timeinfo;
+        while (!getLocalTime(&timeinfo) && syncAttempts < 10) {
+            delay(500);
+            Serial.print(".");
+            syncAttempts++;
+        }
+        Serial.println();
+
+        if (getLocalTime(&timeinfo)) {
+            Serial.println("Orologio sincronizzato!");
+            Serial.print("Data e ora: ");
+            Serial.println(getFormattedTime());
+        } else {
+            Serial.println("ATTENZIONE: Sincronizzazione NTP fallita");
+        }
     } else {
         Serial.println("ERRORE: Impossibile connettersi al WiFi!");
         Serial.println("Verifica SSID e password in main.cpp");
@@ -453,7 +510,11 @@ void setup() {
         json += blinkEnabled ? "true" : "false";
         json += ",\"blinkFreq\":";
         json += String(blinkFrequency, 1);
-        json += "}";
+        json += ",\"time\":\"";
+        json += getTimeOnly();
+        json += "\",\"datetime\":\"";
+        json += getFormattedTime();
+        json += "\"}";
         request->send(200, "application/json", json);
     });
 
