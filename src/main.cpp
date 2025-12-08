@@ -4,7 +4,7 @@
 #include <Preferences.h>
 
 // Configurazione WiFi - MODIFICA CON I TUOI DATI
-const char* ssid = "VodafoneRibes";
+const char* ssid = "TUO_SSID";
 const char* password = "TUA_PASSWORD";
 
 // Pin per controllare le luci (modifica secondo il tuo setup)
