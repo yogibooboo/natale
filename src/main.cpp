@@ -16,7 +16,8 @@ const int PWM_RESOLUTION = 8;    // Risoluzione 8 bit (0-255)
 bool lightsOn = false;
 int brightness = 255;  // Luminosità (0-255)
 bool blinkEnabled = false;  // Lampeggio abilitato
-float blinkFrequency = 1.0;  // Frequenza lampeggio in Hz (0.5 - 5.0)
+float blinkFrequency = 1.0;  // Frequenza lampeggio in Hz (0.2 - 5.0)
+int blinkDutyCycle = 50;  // Duty cycle lampeggio in % (0-100)
 unsigned long lastBlinkTime = 0;
 bool blinkState = false;
 
@@ -325,15 +326,15 @@ const char index_html[] PROGMEM = R"rawliteral(
                     <div class="slider-label">⏰ ON</div>
                     <div class="time-picker">
                         <div class="time-group">
-                            <button class="time-btn" onclick="adjustTime('startH', 1)">▲</button>
+                            <button class="time-btn" onmousedown="startTimeAdjust('startH', 1, event)" onmouseup="stopTimeAdjust(event)" onmouseleave="stopTimeAdjust(event)" ontouchstart="startTimeAdjust('startH', 1, event)" ontouchend="stopTimeAdjust(event)">▲</button>
                             <input type="number" id="startHour" value="18" min="0" max="23" class="time-number" onchange="updateTimer()">
-                            <button class="time-btn" onclick="adjustTime('startH', -1)">▼</button>
+                            <button class="time-btn" onmousedown="startTimeAdjust('startH', -1, event)" onmouseup="stopTimeAdjust(event)" onmouseleave="stopTimeAdjust(event)" ontouchstart="startTimeAdjust('startH', -1, event)" ontouchend="stopTimeAdjust(event)">▼</button>
                         </div>
                         <span class="time-separator">:</span>
                         <div class="time-group">
-                            <button class="time-btn" onclick="adjustTime('startM', 1)">▲</button>
+                            <button class="time-btn" onmousedown="startTimeAdjust('startM', 1, event)" onmouseup="stopTimeAdjust(event)" onmouseleave="stopTimeAdjust(event)" ontouchstart="startTimeAdjust('startM', 1, event)" ontouchend="stopTimeAdjust(event)">▲</button>
                             <input type="number" id="startMinute" value="0" min="0" max="59" class="time-number" onchange="updateTimer()">
-                            <button class="time-btn" onclick="adjustTime('startM', -1)">▼</button>
+                            <button class="time-btn" onmousedown="startTimeAdjust('startM', -1, event)" onmouseup="stopTimeAdjust(event)" onmouseleave="stopTimeAdjust(event)" ontouchstart="startTimeAdjust('startM', -1, event)" ontouchend="stopTimeAdjust(event)">▼</button>
                         </div>
                     </div>
                 </div>
@@ -341,15 +342,15 @@ const char index_html[] PROGMEM = R"rawliteral(
                     <div class="slider-label">🌙 OFF</div>
                     <div class="time-picker">
                         <div class="time-group">
-                            <button class="time-btn" onclick="adjustTime('endH', 1)">▲</button>
+                            <button class="time-btn" onmousedown="startTimeAdjust('endH', 1, event)" onmouseup="stopTimeAdjust(event)" onmouseleave="stopTimeAdjust(event)" ontouchstart="startTimeAdjust('endH', 1, event)" ontouchend="stopTimeAdjust(event)">▲</button>
                             <input type="number" id="endHour" value="23" min="0" max="23" class="time-number" onchange="updateTimer()">
-                            <button class="time-btn" onclick="adjustTime('endH', -1)">▼</button>
+                            <button class="time-btn" onmousedown="startTimeAdjust('endH', -1, event)" onmouseup="stopTimeAdjust(event)" onmouseleave="stopTimeAdjust(event)" ontouchstart="startTimeAdjust('endH', -1, event)" ontouchend="stopTimeAdjust(event)">▼</button>
                         </div>
                         <span class="time-separator">:</span>
                         <div class="time-group">
-                            <button class="time-btn" onclick="adjustTime('endM', 1)">▲</button>
+                            <button class="time-btn" onmousedown="startTimeAdjust('endM', 1, event)" onmouseup="stopTimeAdjust(event)" onmouseleave="stopTimeAdjust(event)" ontouchstart="startTimeAdjust('endM', 1, event)" ontouchend="stopTimeAdjust(event)">▲</button>
                             <input type="number" id="endMinute" value="0" min="0" max="59" class="time-number" onchange="updateTimer()">
-                            <button class="time-btn" onclick="adjustTime('endM', -1)">▼</button>
+                            <button class="time-btn" onmousedown="startTimeAdjust('endM', -1, event)" onmouseup="stopTimeAdjust(event)" onmouseleave="stopTimeAdjust(event)" ontouchstart="startTimeAdjust('endM', -1, event)" ontouchend="stopTimeAdjust(event)">▼</button>
                         </div>
                     </div>
                 </div>
@@ -365,14 +366,13 @@ const char index_html[] PROGMEM = R"rawliteral(
         <button class="button button-blink" id="blinkButton" onclick="toggleBlink()">⚡ LAMPEGGIO</button>
 
         <div class="slider-container" id="blinkFreqContainer" style="display: none;">
-            <div class="slider-label">⚡ Frequenza</div>
+            <div class="slider-label">⚡ Frequenza/Duty Cycle</div>
             <input type="range" min="0.2" max="5.0" step="0.1" value="1.0" class="slider" id="blinkFreqSlider" oninput="updateBlinkFreq(this.value)">
             <div class="brightness-value" id="blinkFreqValue">1.0 Hz</div>
+            <input type="range" min="0" max="100" step="1" value="50" class="slider" id="blinkDutyCycleSlider" oninput="updateBlinkDutyCycle(this.value)">
+            <div class="brightness-value" id="blinkDutyCycleValue">50%</div>
         </div>
 
-        <div style="margin-top: 20px; opacity: 0.7; font-size: 0.9em;">
-            <a href="/update" style="color: white; text-decoration: none;">⚙️ Aggiorna Firmware</a>
-        </div>
     </div>
 
     <script>
@@ -388,6 +388,8 @@ const char index_html[] PROGMEM = R"rawliteral(
                     const blinkFreqContainer = document.getElementById('blinkFreqContainer');
                     const blinkFreqSlider = document.getElementById('blinkFreqSlider');
                     const blinkFreqValue = document.getElementById('blinkFreqValue');
+                    const blinkDutyCycleSlider = document.getElementById('blinkDutyCycleSlider');
+                    const blinkDutyCycleValue = document.getElementById('blinkDutyCycleValue');
                     const currentTime = document.getElementById('currentTime');
                     const timerSettings = document.getElementById('timerSettings');
 
@@ -453,6 +455,12 @@ const char index_html[] PROGMEM = R"rawliteral(
                         blinkFreqSlider.value = data.blinkFreq;
                         blinkFreqValue.textContent = data.blinkFreq + ' Hz';
                     }
+
+                    // Aggiorna duty cycle lampeggio
+                    if (data.blinkDuty !== undefined) {
+                        blinkDutyCycleSlider.value = data.blinkDuty;
+                        blinkDutyCycleValue.textContent = data.blinkDuty + '%';
+                    }
                 })
                 .catch(error => console.error('Errore:', error));
         }
@@ -465,6 +473,9 @@ const char index_html[] PROGMEM = R"rawliteral(
                 })
                 .catch(error => console.error('Errore:', error));
         }
+
+        let timeAdjustInterval = null;
+        let timeAdjustTimeout = null;
 
         function adjustTime(field, delta) {
             let input;
@@ -490,6 +501,28 @@ const char index_html[] PROGMEM = R"rawliteral(
 
             input.value = value;
             updateTimer();
+        }
+
+        function startTimeAdjust(field, delta, event) {
+            if (event) event.preventDefault();
+            adjustTime(field, delta);
+            timeAdjustTimeout = setTimeout(function() {
+                timeAdjustInterval = setInterval(function() {
+                    adjustTime(field, delta);
+                }, 100);
+            }, 500);
+        }
+
+        function stopTimeAdjust(event) {
+            if (event) event.preventDefault();
+            if (timeAdjustTimeout) {
+                clearTimeout(timeAdjustTimeout);
+                timeAdjustTimeout = null;
+            }
+            if (timeAdjustInterval) {
+                clearInterval(timeAdjustInterval);
+                timeAdjustInterval = null;
+            }
         }
 
         function updateTimer() {
@@ -533,6 +566,15 @@ const char index_html[] PROGMEM = R"rawliteral(
                 .catch(error => console.error('Errore:', error));
         }
 
+        function updateBlinkDutyCycle(value) {
+            const blinkDutyCycleValue = document.getElementById('blinkDutyCycleValue');
+            blinkDutyCycleValue.textContent = value + '%';
+
+            fetch('/blink/duty?value=' + value)
+                .then(response => response.text())
+                .catch(error => console.error('Errore:', error));
+        }
+
         // Aggiorna lo stato ogni secondo
         setInterval(updateStatus, 1000);
         // Carica lo stato iniziale
@@ -571,6 +613,7 @@ void saveSettings() {
     preferences.putUInt("brightness", brightness);
     preferences.putBool("blink", blinkEnabled);
     preferences.putFloat("blinkFreq", blinkFrequency);
+    preferences.putUInt("blinkDuty", blinkDutyCycle);
     preferences.putUInt("mode", (uint8_t)lightMode);
     preferences.putUInt("timerStartH", timerStartHour);
     preferences.putUInt("timerStartM", timerStartMinute);
@@ -587,6 +630,7 @@ void loadSettings() {
     brightness = preferences.getUInt("brightness", 255);
     blinkEnabled = preferences.getBool("blink", false);
     blinkFrequency = preferences.getFloat("blinkFreq", 1.0);
+    blinkDutyCycle = preferences.getUInt("blinkDuty", 50);
     lightMode = (LightMode)preferences.getUInt("mode", MODE_OFF);
     timerStartHour = preferences.getUInt("timerStartH", 18);
     timerStartMinute = preferences.getUInt("timerStartM", 0);
@@ -1054,6 +1098,24 @@ void setup() {
         }
     });
 
+    // Route per modificare il duty cycle del lampeggio
+    server.on("/blink/duty", HTTP_GET, [](AsyncWebServerRequest *request){
+        if (request->hasParam("value")) {
+            blinkDutyCycle = request->getParam("value")->value().toInt();
+            if (blinkDutyCycle < 0) blinkDutyCycle = 0;
+            if (blinkDutyCycle > 100) blinkDutyCycle = 100;
+
+            Serial.print("Duty cycle lampeggio impostato a: ");
+            Serial.print(blinkDutyCycle);
+            Serial.println("%");
+
+            saveSettings();
+            request->send(200, "text/plain", "OK");
+        } else {
+            request->send(400, "text/plain", "Parametro mancante");
+        }
+    });
+
     // Route per ottenere lo stato
     server.on("/status", HTTP_GET, [](AsyncWebServerRequest *request){
         String json = "{\"state\":\"";
@@ -1066,6 +1128,8 @@ void setup() {
         json += blinkEnabled ? "true" : "false";
         json += ",\"blinkFreq\":";
         json += String(blinkFrequency, 1);
+        json += ",\"blinkDuty\":";
+        json += blinkDutyCycle;
         json += ",\"time\":\"";
         json += getTimeOnly();
         json += "\",\"datetime\":\"";
@@ -1125,9 +1189,13 @@ void loop() {
 
     // Gestione lampeggio
     if (lightsOn && blinkEnabled) {
-        unsigned long blinkInterval = (1000.0 / blinkFrequency) / 2.0;  // Metà periodo per on/off
+        unsigned long period = 1000.0 / blinkFrequency;  // Periodo totale in ms
+        unsigned long onTime = (period * blinkDutyCycle) / 100.0;  // Tempo ON basato sul duty cycle
+        unsigned long offTime = period - onTime;  // Tempo OFF
 
-        if (currentMillis - lastBlinkTime >= blinkInterval) {
+        unsigned long interval = blinkState ? onTime : offTime;
+
+        if (currentMillis - lastBlinkTime >= interval) {
             lastBlinkTime = currentMillis;
             blinkState = !blinkState;
 
@@ -1180,7 +1248,9 @@ void loop() {
         if (blinkEnabled) {
             Serial.print(" - Lampeggio: ");
             Serial.print(blinkFrequency);
-            Serial.print(" Hz");
+            Serial.print(" Hz (");
+            Serial.print(blinkDutyCycle);
+            Serial.print("%)");
         }
         Serial.println();
     }
