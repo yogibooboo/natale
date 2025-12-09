@@ -22,3 +22,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Configurazione credenziali (NON versionare!)
+src/credentials.h
