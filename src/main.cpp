@@ -903,6 +903,7 @@ void setup() {
 <body>
     <div class="container">
         <h1>🎄 Aggiornamento Firmware</h1>
+        <p style="font-size: 0.9em; opacity: 0.8;">Versione attuale: )" + String(__DATE__) + " " + String(__TIME__) + R"(</p>
         <p>Seleziona il file .bin per aggiornare</p>
         <form id="upload_form" enctype="multipart/form-data">
             <input type="file" name="update" id="file" accept=".bin">
@@ -1155,6 +1156,34 @@ void loop() {
     ArduinoOTA.handle();
 
     unsigned long currentMillis = millis();
+
+    // Riconnessione automatica WiFi
+    static unsigned long lastWiFiCheck = 0;
+    if (currentMillis - lastWiFiCheck >= 30000) {  // Controlla ogni 30 secondi
+        lastWiFiCheck = currentMillis;
+
+        if (WiFi.status() != WL_CONNECTED) {
+            Serial.println("WiFi disconnesso! Tentativo di riconnessione...");
+            WiFi.disconnect();
+            delay(100);
+            WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+
+            int tentativo = 0;
+            while (WiFi.status() != WL_CONNECTED && tentativo < 20) {
+                delay(500);
+                Serial.print(".");
+                tentativo++;
+            }
+
+            if (WiFi.status() == WL_CONNECTED) {
+                Serial.println("\nWiFi riconnesso!");
+                Serial.print("Indirizzo IP: ");
+                Serial.println(WiFi.localIP());
+            } else {
+                Serial.println("\nRiconnessione fallita, riproverò tra 30 secondi");
+            }
+        }
+    }
 
     // Gestione modalità timer
     static unsigned long lastTimerCheck = 0;
