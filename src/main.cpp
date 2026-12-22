@@ -5,7 +5,12 @@
 #include <time.h>
 #include <ArduinoOTA.h>
 #include <Update.h>
+#include "rete.h"
+#ifdef SENZA_CREDENZIALI
+#include "credentials.h.example"  // Build "release": rete da configurare dal telefono
+#else
 #include "credentials.h"  // File con credenziali WiFi (escluso da Git)
+#endif
 
 // Configurazione PWM
 const int PWM_FREQ = 5000;      // Frequenza PWM 5 KHz
@@ -373,6 +378,8 @@ const char index_html[] PROGMEM = R"rawliteral(
             <div class="brightness-value" id="blinkDutyCycleValue">50%</div>
         </div>
 
+        <p><a href="/wifi" style="color: white;">📶 <span id="deviceName">WiFi</span></a></p>
+
     </div>
 
     <script>
@@ -396,6 +403,12 @@ const char index_html[] PROGMEM = R"rawliteral(
                     // Aggiorna ora
                     if (data.time !== undefined) {
                         currentTime.textContent = data.time;
+                    }
+
+                    // Nome del dispositivo
+                    if (data.host) {
+                        document.getElementById('deviceName').textContent = data.host + ' - impostazioni WiFi';
+                        document.title = data.host;
                     }
 
                     // Aggiorna modalità
@@ -587,7 +600,7 @@ const char index_html[] PROGMEM = R"rawliteral(
 // Funzione per ottenere l'ora corrente formattata
 String getFormattedTime() {
     struct tm timeinfo;
-    if (!getLocalTime(&timeinfo)) {
+    if (!getLocalTime(&timeinfo, 0)) {
         return "Non sincronizzato";
     }
     char buffer[30];
@@ -598,7 +611,7 @@ String getFormattedTime() {
 // Funzione per ottenere solo l'ora
 String getTimeOnly() {
     struct tm timeinfo;
-    if (!getLocalTime(&timeinfo)) {
+    if (!getLocalTime(&timeinfo, 0)) {
         return "--:--:--";
     }
     char buffer[10];
@@ -690,86 +703,43 @@ void setup() {
     }
     Serial.println("PWM configurato - Pin GPIO pronto");
 
-    // Connessione al WiFi
-    Serial.print("Connessione al WiFi: ");
-    Serial.println(WIFI_SSID);
-    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    // Avvia la rete: connessione, portale di configurazione e mDNS (vedi rete.cpp)
+    reteBegin(server, WIFI_SSID, WIFI_PASSWORD);
 
-    int tentativo = 0;
-    while (WiFi.status() != WL_CONNECTED && tentativo < 40) {
-        delay(500);
-        Serial.print(".");
-        tentativo++;
-    }
+    // Orologio via NTP: si sincronizza da solo appena c'è connessione
+    configTime(GMT_OFFSET_SEC, DAYLIGHT_OFFSET_SEC, NTP_SERVER);
 
-    Serial.println("");
-    if (WiFi.status() == WL_CONNECTED) {
-        Serial.println("WiFi connesso!");
-        Serial.print("Indirizzo IP: ");
-        Serial.println(WiFi.localIP());
+    // Configura ArduinoOTA (avviato in rete.cpp alla prima connessione)
+    ArduinoOTA.setPassword("natale2024");  // Password per proteggere l'OTA
 
-        // Sincronizza orologio via NTP
-        Serial.println("Sincronizzazione orologio NTP...");
-        configTime(GMT_OFFSET_SEC, DAYLIGHT_OFFSET_SEC, NTP_SERVER);
-
-        // Attendi sincronizzazione (max 5 secondi)
-        int syncAttempts = 0;
-        struct tm timeinfo;
-        while (!getLocalTime(&timeinfo) && syncAttempts < 10) {
-            delay(500);
-            Serial.print(".");
-            syncAttempts++;
-        }
-        Serial.println();
-
-        if (getLocalTime(&timeinfo)) {
-            Serial.println("Orologio sincronizzato!");
-            Serial.print("Data e ora: ");
-            Serial.println(getFormattedTime());
+    ArduinoOTA.onStart([]() {
+        String type;
+        if (ArduinoOTA.getCommand() == U_FLASH) {
+            type = "sketch";
         } else {
-            Serial.println("ATTENZIONE: Sincronizzazione NTP fallita");
+            type = "filesystem";
         }
+        Serial.println("Inizio aggiornamento OTA: " + type);
+        // Spegni le luci durante l'aggiornamento
+        ledcWrite(PWM_CHANNEL, 0);
+    });
 
-        // Configura ArduinoOTA
-        ArduinoOTA.setHostname("luci-natale");
-        ArduinoOTA.setPassword("natale2024");  // Password per proteggere l'OTA
+    ArduinoOTA.onEnd([]() {
+        Serial.println("\nAggiornamento OTA completato!");
+    });
 
-        ArduinoOTA.onStart([]() {
-            String type;
-            if (ArduinoOTA.getCommand() == U_FLASH) {
-                type = "sketch";
-            } else {
-                type = "filesystem";
-            }
-            Serial.println("Inizio aggiornamento OTA: " + type);
-            // Spegni le luci durante l'aggiornamento
-            ledcWrite(PWM_CHANNEL, 0);
-        });
+    ArduinoOTA.onProgress([](unsigned int progress, unsigned int total) {
+        Serial.printf("Progresso: %u%%\r", (progress / (total / 100)));
+    });
 
-        ArduinoOTA.onEnd([]() {
-            Serial.println("\nAggiornamento OTA completato!");
-        });
-
-        ArduinoOTA.onProgress([](unsigned int progress, unsigned int total) {
-            Serial.printf("Progresso: %u%%\r", (progress / (total / 100)));
-        });
-
-        ArduinoOTA.onError([](ota_error_t error) {
-            Serial.printf("Errore[%u]: ", error);
-            if (error == OTA_AUTH_ERROR) Serial.println("Auth Failed");
-            else if (error == OTA_BEGIN_ERROR) Serial.println("Begin Failed");
-            else if (error == OTA_CONNECT_ERROR) Serial.println("Connect Failed");
-            else if (error == OTA_RECEIVE_ERROR) Serial.println("Receive Failed");
-            else if (error == OTA_END_ERROR) Serial.println("End Failed");
-        });
-
-        ArduinoOTA.begin();
-        Serial.println("ArduinoOTA pronto");
-        Serial.println("Hostname: luci-natale");
-    } else {
-        Serial.println("ERRORE: Impossibile connettersi al WiFi!");
-        Serial.println("Verifica SSID e password in main.cpp");
-    }
+    ArduinoOTA.onError([](ota_error_t error) {
+        Serial.printf("Errore[%u]: ", error);
+        if (error == OTA_AUTH_ERROR) Serial.println("Auth Failed");
+        else if (error == OTA_BEGIN_ERROR) Serial.println("Begin Failed");
+        else if (error == OTA_CONNECT_ERROR) Serial.println("Connect Failed");
+        else if (error == OTA_RECEIVE_ERROR) Serial.println("Receive Failed");
+        else if (error == OTA_END_ERROR) Serial.println("End Failed");
+    });
 
     // Route per la pagina principale
     server.on("/", HTTP_GET, [](AsyncWebServerRequest *request){
@@ -1142,6 +1112,8 @@ void setup() {
         json += "\",\"timerEnd\":\"";
         sprintf(timeBuffer, "%02d:%02d", timerEndHour, timerEndMinute);
         json += timeBuffer;
+        json += "\",\"host\":\"";
+        json += reteNome();
         json += "\"}";
         request->send(200, "application/json", json);
     });
@@ -1152,38 +1124,10 @@ void setup() {
 }
 
 void loop() {
-    // Gestisce le richieste OTA
-    ArduinoOTA.handle();
+    // Riconnessione WiFi, portale di configurazione e OTA
+    reteLoop();
 
     unsigned long currentMillis = millis();
-
-    // Riconnessione automatica WiFi
-    static unsigned long lastWiFiCheck = 0;
-    if (currentMillis - lastWiFiCheck >= 30000) {  // Controlla ogni 30 secondi
-        lastWiFiCheck = currentMillis;
-
-        if (WiFi.status() != WL_CONNECTED) {
-            Serial.println("WiFi disconnesso! Tentativo di riconnessione...");
-            WiFi.disconnect();
-            delay(100);
-            WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-
-            int tentativo = 0;
-            while (WiFi.status() != WL_CONNECTED && tentativo < 20) {
-                delay(500);
-                Serial.print(".");
-                tentativo++;
-            }
-
-            if (WiFi.status() == WL_CONNECTED) {
-                Serial.println("\nWiFi riconnesso!");
-                Serial.print("Indirizzo IP: ");
-                Serial.println(WiFi.localIP());
-            } else {
-                Serial.println("\nRiconnessione fallita, riproverò tra 30 secondi");
-            }
-        }
-    }
 
     // Gestione modalità timer
     static unsigned long lastTimerCheck = 0;
@@ -1191,7 +1135,7 @@ void loop() {
         lastTimerCheck = currentMillis;
 
         struct tm timeinfo;
-        if (getLocalTime(&timeinfo)) {
+        if (getLocalTime(&timeinfo, 0)) {
             int currentMinutes = timeinfo.tm_hour * 60 + timeinfo.tm_min;
             int startMinutes = timerStartHour * 60 + timerStartMinute;
             int endMinutes = timerEndHour * 60 + timerEndMinute;

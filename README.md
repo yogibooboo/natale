@@ -14,6 +14,8 @@ Progetto completo per controllare le luci natalizie tramite interfaccia web usan
 - 📱 **Layout compatto** per uso mobile con icona PWA
 - 🔄 **Aggiornamento stato in tempo reale** (ogni secondo)
 - 📡 **Aggiornamento firmware OTA** via WiFi (Arduino IDE e browser web)
+- 📶 **Configurazione WiFi dal telefono**, senza ricompilare
+- 🏷️ **Accesso per nome** (`http://luci-natale.local`), modificabile per ogni dispositivo
 - 🚀 **Facile da configurare e usare**
 
 ## Hardware Necessario
@@ -41,7 +43,7 @@ Relè NO -> Luci natalizie
    - Copia il file [src/credentials.h.example](src/credentials.h.example)
    - Rinominalo in `credentials.h` nella stessa cartella `src/`
 
-2. **Modifica le credenziali WiFi** in `src/credentials.h`:
+2. **Opzionale** - Imposta le credenziali WiFi iniziali in `src/credentials.h`:
    ```cpp
    const char* WIFI_SSID = "TUO_SSID";
    const char* WIFI_PASSWORD = "TUA_PASSWORD";
@@ -53,6 +55,21 @@ Relè NO -> Luci natalizie
    ```
 
 **NOTA**: Il file `credentials.h` è escluso da Git per proteggere le tue credenziali. Non verrà mai caricato sul repository!
+
+### WiFi e nome del dispositivo
+
+Se il dispositivo non ha una rete salvata, o resta senza connessione per circa un minuto, crea una propria rete WiFi:
+
+1. Collega il telefono alla rete `luci-natale-setup-XXXX` (password `natale2024`, modificabile in `src/rete.h`)
+2. La pagina di configurazione si apre da sola; altrimenti vai su `http://luci-natale.local/wifi` o `http://192.168.4.1/wifi`
+3. Scegli la rete, inserisci la password e, se vuoi, cambia il nome del dispositivo
+4. Dopo il riavvio il dispositivo è raggiungibile su `http://NOME.local`
+
+Quando il dispositivo è già connesso, la stessa pagina si apre dal link in fondo alla pagina principale. **Con più dispositivi, assegna a ognuno un nome diverso.**
+
+Rete e nome salvati da questa pagina hanno la precedenza su `credentials.h` e restano dopo gli aggiornamenti del firmware. Mentre è attiva la rete di configurazione, il dispositivo continua a ritentare la rete salvata.
+
+Se `.local` non funziona (alcuni Android meno recenti), usa l'indirizzo IP, meglio se riservato nel router.
 
 ## Compilazione e Upload
 
@@ -68,31 +85,34 @@ Relè NO -> Luci natalizie
 Dopo il primo upload, puoi aggiornare il firmware via WiFi in due modi:
 
 #### Metodo 1: Via Browser Web
-1. Apri il browser e vai su `http://[IP-ESP32]/update`
+1. Apri il browser e vai su `http://luci-natale.local/update`
 2. Seleziona il file `.bin` dalla cartella `.pio/build/esp32-c3-devkitm-1/firmware.bin`
 3. Clicca "Carica Firmware"
 4. Attendi il completamento e il riavvio automatico
 
 #### Metodo 2: Via Arduino IDE / PlatformIO
-1. Nella rete apparirà il dispositivo "luci-natale"
-2. In PlatformIO, aggiungi in `platformio.ini`:
-   ```ini
-   upload_protocol = espota
-   upload_port = luci-natale.local
-   upload_flags =
-       --auth=natale2024
-   ```
-3. Esegui l'upload: `pio run --target upload`
+1. Nella rete apparirà il dispositivo "luci-natale" (o il nome che hai impostato)
+2. Esegui l'upload: `pio run -e ota -t upload`
+3. Se il dispositivo ha un altro nome: `pio run -e ota -t upload --upload-port NOME.local`
 
 **Password OTA**: `natale2024` (modificabile in `main.cpp`)
 
+### Installazione su altri dispositivi (senza PlatformIO)
+
+`pio run -e release` crea in `firmware/` due file senza credenziali WiFi, uguali per tutti i dispositivi:
+
+- **`firmware.bin`**: per dispositivi che hanno già questo progetto. Si carica da `http://NOME.local/update`, anche dal telefono.
+- **`firmware-completo.bin`**: per schede ESP32-C3 nuove. Con Chrome o Edge apri https://espressif.github.io/esptool-js/, collega la scheda via USB e scrivi il file all'indirizzo `0x0`. Cancella le impostazioni salvate.
+
+Poi imposta rete e nome dal telefono (vedi "WiFi e nome del dispositivo").
+
+**Non distribuire i `.bin` delle altre build**: contengono in chiaro la password di `credentials.h`.
+
 ## Utilizzo
 
-1. Dopo l'upload, apri il monitor seriale
-2. Attendi la connessione WiFi
-3. Annota l'indirizzo IP mostrato (es: 192.168.1.100)
-4. Apri il browser e vai all'indirizzo IP
-5. Usa i pulsanti per controllare le luci
+1. Attendi che il dispositivo si colleghi al WiFi
+2. Apri il browser su `http://luci-natale.local` (o l'indirizzo IP mostrato nel monitor seriale)
+3. Usa i pulsanti per controllare le luci
 
 ## Funzionalità Interfaccia Web
 
@@ -139,6 +159,10 @@ L'interfaccia può essere aggiunta alla home screen del telefono:
 - `GET /blink/toggle` - Attiva/disattiva lampeggio
 - `GET /blink/freq?value=X` - Imposta frequenza lampeggio (0.2-5.0 Hz)
 - `GET /status` - Ottieni stato corrente (JSON)
+- `GET /wifi` - Pagina impostazioni WiFi e nome
+- `GET /wifi/info` - Rete e nome attuali (JSON, senza password)
+- `GET /wifi/scan` - Reti trovate (JSON)
+- `POST /wifi/save` - Salva `ssid`, `pass`, `host` e riavvia
 - `GET /manifest.json` - Manifest PWA
 - `GET /icon.svg` - Icona favicon
 - `GET /icon192.png` - Icona PWA 192x192
@@ -155,7 +179,8 @@ Esempio risposta `/status`:
   "time": "14:30:45",
   "datetime": "08/12/2025 14:30:45",
   "timerStart": "18:00",
-  "timerEnd": "23:00"
+  "timerEnd": "23:00",
+  "host": "luci-natale"
 }
 ```
 
@@ -174,7 +199,7 @@ Esempio risposta `/status`:
 - Aggiungi autenticazione (username/password) per l'interfaccia web
 - Usa HTTPS invece di HTTP
 - Implementa protezione contro attacchi DoS
-- Cambia la password OTA predefinita (`natale2024`)
+- Cambia le password predefinite (`natale2024`) dell'OTA e della rete di configurazione
 - Assicurati che l'impianto elettrico sia sicuro e conforme alle normative
 
 ## Licenza
